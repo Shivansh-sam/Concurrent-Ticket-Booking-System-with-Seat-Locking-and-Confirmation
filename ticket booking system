@@ -1,0 +1,86 @@
+// Concurrent Ticket Booking System with Seat Locking and Confirmation
+// Author: Nimbus Task
+
+const express = require("express");
+const app = express();
+const PORT = 3000;
+
+app.use(express.json());
+
+// In-memory data store for seats
+let seats = [
+  { id: 1, status: "available" },
+  { id: 2, status: "available" },
+  { id: 3, status: "available" },
+  { id: 4, status: "available" },
+  { id: 5, status: "available" },
+];
+
+// Temporary lock storage
+const locks = {}; // { seatId: { user: 'User1', expiresAt: Date } }
+
+// Utility to clear expired locks automatically
+setInterval(() => {
+  const now = Date.now();
+  for (let seatId in locks) {
+    if (locks[seatId].expiresAt < now) {
+      console.log(`Lock expired for seat ${seatId}`);
+      delete locks[seatId];
+    }
+  }
+}, 10000); // check every 10 seconds
+
+// GET - List all seats
+app.get("/seats", (req, res) => {
+  res.status(200).json(seats);
+});
+
+// POST - Lock a seat temporarily
+app.post("/seats/lock/:id", (req, res) => {
+  const seatId = parseInt(req.params.id);
+  const seat = seats.find((s) => s.id === seatId);
+
+  if (!seat) {
+    return res.status(404).json({ message: "Seat not found" });
+  }
+  if (seat.status === "booked") {
+    return res.status(400).json({ message: "Seat already booked" });
+  }
+  if (locks[seatId]) {
+    return res.status(400).json({ message: "Seat is locked temporarily. Try again later." });
+  }
+
+  // Lock seat for 1 minute
+  locks[seatId] = {
+    user: "user1",
+    expiresAt: Date.now() + 60 * 1000,
+  };
+
+  return res.status(200).json({
+    message: `Seat ${seatId} locked successfully. Confirm within 1 minute.`,
+  });
+});
+
+// POST - Confirm booking
+app.post("/seats/confirm/:id", (req, res) => {
+  const seatId = parseInt(req.params.id);
+  const seat = seats.find((s) => s.id === seatId);
+
+  if (!seat) {
+    return res.status(404).json({ message: "Seat not found" });
+  }
+
+  const lock = locks[seatId];
+  if (!lock) {
+    return res.status(400).json({ message: "Seat is not locked and cannot be booked." });
+  }
+
+  // Confirm booking
+  seat.status = "booked";
+  delete locks[seatId];
+  return res.status(200).json({ message: `Seat ${seatId} booked successfully!` });
+});
+
+app.listen(PORT, () => {
+  console.log(`🎟️ Server running at http://localhost:${PORT}`);
+});
